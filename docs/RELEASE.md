@@ -18,4 +18,4 @@ A `v<manifest version>` tag on a commit reachable from `main` triggers Windows v
 
 ## Host version
 
-The manifest requires `link-handoff-v0`. The registry's `feature-versions.json` maps that feature to the first Goodtype version that can install this pack, so older Goodtype versions are never offered it.
+The manifest requires `link-handoff-v0` and, because the declaration has `followers`, `handoff-followers-v0`. The registry's `feature-versions.json` maps each feature to the first Goodtype version that can install this pack, so older Goodtype versions are never offered it.

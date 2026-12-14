@@ -61,7 +61,7 @@ def open_url(value):
 
 
 def declaration(d, label):
-    keys(d, "route folder version file group label", "groupTitle title details subgroup open")
+    keys(d, "route folder version file group label", "groupTitle title details subgroup followers open")
     params = set()
 
     def param(value):
@@ -101,9 +101,23 @@ def declaration(d, label):
             low, high = detail["integer"]
             require(all(type(v) is int for v in (low, high)) and 0 <= low <= high <= 1_000_000, "Invalid integer range")
             label(detail["label"])
+    subgroups = {}
     if "subgroup" in d:
         keys(d["subgroup"], "param")
         require(d["subgroup"]["param"] in enums, "Subgroup must name a declared enum detail")
+        subgroups = next(detail["enum"] for detail in details if detail.get("param") == d["subgroup"]["param"])
+    followers = d.get("followers", [])
+    require(isinstance(followers, list) and len(followers) <= 4, "At most four followers")
+    leaders = set()
+    for follower in followers:
+        keys(follower, "subgroup follows label combinedLabel")
+        require(follower["subgroup"] in subgroups and follower["follows"] in subgroups
+                and follower["subgroup"] != follower["follows"], "Followers must name two declared subgroup values")
+        require(follower["subgroup"] not in leaders, f"Repeated follower: {follower['subgroup']}")
+        leaders.add(follower["subgroup"])
+        label(follower["label"])
+        label(follower["combinedLabel"])
+    require(not any(f["follows"] in leaders for f in followers), "A followed subgroup cannot follow another")
     if "open" in d:
         keys(d["open"], "url label")
         open_url(d["open"]["url"])
@@ -130,7 +144,9 @@ def validate(root=ROOT, *, report=True):
     require(matches(m["version"], r"[0-9]+\.[0-9]+\.[0-9]+") and len(m["version"]) <= 32, "Invalid release version")
     require(m["apiVersion"] == "goodtype-api 0.1" and m["target"] == "x86_64-pc-windows-msvc"
             and m["transport"] == "content", "Wrong API, target or transport")
-    require(m["requires"] == ["link-handoff-v0"], "Handoff packs require exactly link-handoff-v0")
+    followers = ["link-handoff-v0", "handoff-followers-v0"]
+    require(m["requires"] in (["link-handoff-v0"], followers),
+            "Handoff packs require link-handoff-v0, optionally followed by handoff-followers-v0")
     require(m["permissions"] == ["handoff-folder"], "Handoff packs need exactly the handoff-folder permission")
     require(m["commands"] == m["settings"] == [], "Expected no commands or settings")
     strings = m["strings"]
@@ -154,7 +170,10 @@ def validate(root=ROOT, *, report=True):
         path = payload_path(root, relative)
         inventory[relative] = path
         try:
-            declaration(load(path), label)
+            handoff = load(path)
+            declaration(handoff, label)
+            require(("followers" in handoff) == (m["requires"] == followers),
+                    "Declare followers exactly when requiring handoff-followers-v0")
         except (ValueError, AttributeError, KeyError, TypeError) as exc:
             raise ValueError(f"{relative}: {exc}") from exc
     require({p.relative_to(root).as_posix() for p in (root / "content").rglob("*") if not p.is_dir()}

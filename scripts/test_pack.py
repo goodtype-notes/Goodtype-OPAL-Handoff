@@ -53,12 +53,26 @@ class ValidationTests(unittest.TestCase):
             {"folder": "../Goodtype"},
             {"title": {"param": "course", "maxLength": 200}},
             {"unknown": True},
+            {"followers": [{"subgroup": "solution", "follows": "solution", "label": "solutionsFollow", "combinedLabel": "exerciseSolution"}]},
+            {"followers": [{"subgroup": "answer", "follows": "exercise", "label": "solutionsFollow", "combinedLabel": "exerciseSolution"}]},
+            {"followers": [{"subgroup": "solution", "follows": "exercise", "label": "missing", "combinedLabel": "exerciseSolution"}]},
+            {"followers": [{"subgroup": "solution", "follows": "exercise", "label": "solutionsFollow"}]},
+            {"followers": [{"subgroup": "solution", "follows": "exercise", "label": "solutionsFollow", "combinedLabel": "exerciseSolution"},
+                           {"subgroup": "exercise", "follows": "lecture", "label": "solutionsFollow", "combinedLabel": "exerciseSolution"}]},
         ]
         for mutation in mutations:
             with self.subTest(mutation=mutation):
                 self.save("content/handoffs/opal.json", self.declaration | mutation)
                 with self.assertRaises(ValueError):
                     validate(self.root, report=False)
+
+    def test_followers_need_their_host_feature(self):
+        self.save("goodtype-addon.json", self.manifest | {"requires": ["link-handoff-v0"]})
+        with self.assertRaisesRegex(ValueError, "followers"):
+            validate(self.root, report=False)
+        declaration = {k: v for k, v in self.declaration.items() if k != "followers"}
+        self.save("content/handoffs/opal.json", declaration)
+        validate(self.root, report=False)
 
     def test_duplicate_keys(self):
         source = (self.root / "goodtype-addon.json").read_text(encoding="utf-8")
